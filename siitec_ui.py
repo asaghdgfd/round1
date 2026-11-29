@@ -100,7 +100,7 @@ def _icon_css(cls, name):
 
 
 def _download_link(filename, content, label, mime="text/plain;charset=utf-8"):
-    """Build an inline HTML anchor that downloads text/JSON content in the browser."""
+    """Build an inline HTML anchor that downloads text/JSON content in one click."""
     encoded = urllib.parse.quote(content, safe="")
     return (f'<a class="dl-btn" download="{html.escape(filename)}" '
             f'href="data:{mime},{encoded}">{html.escape(label)}</a>')
@@ -747,7 +747,6 @@ class App:
         self.script = saved.get("script") or SCRIPT_TEMPLATE
         self.fns, self.script_error, self.filter_error = {}, None, None
         self.best = None
-        self.last_draw_print = ""
 
     # ------------------------------------------------------------ state
     @staticmethod
@@ -1147,12 +1146,13 @@ class Gallery:
             pick.append(i)
         return pick
 
-    def _drawn(self, ds, i, img):
+    def _drawn(self, ds, i, img, printed_buf=None):
         """my_draw's picture; after its first failure on a page the rest use the built-in drawing."""
         draw, out = self.get_draw(), None
+        target_buf = printed_buf if printed_buf is not None else self.printed
         if draw and not self.draw_problem:
             try:
-                with _team_code(self.printed, DRAW_SECONDS):
+                with _team_code(target_buf, DRAW_SECONDS):
                     res = draw(img.copy(), [dict(d, box=list(d["box"])) for d in ds.found[i]],
                                [dict(a, box=list(a["box"])) for a in ds.records[i]["boxes"]])
                 if res is None:
@@ -1170,6 +1170,29 @@ class Gallery:
             out = default_draw(img, ds.found[i], ds.records[i]["boxes"])
         return out
 
+    def collect_print_for_pages(self, start_page=1, end_page=15):
+        """Run my_draw across pages start_page..end_page (1-indexed) and return combined text."""
+        ds = self.get_ds()
+        if ds is None or ds.marks is None or not self.get_draw():
+            return ""
+        pick = self._picked(ds)
+        total_pages = max(1, -(-len(pick) // PER_PAGE))
+        last_page = min(end_page, total_pages)
+        sections = []
+        for p in range(start_page, last_page + 1):
+            page_indices = pick[(p - 1) * PER_PAGE:p * PER_PAGE]
+            page_lines = []
+            for idx in page_indices:
+                r = ds.records[idx]
+                buf = _Printed()
+                self._drawn(ds, idx, so.read_rgb(Path(ds.dir) / r["file"]), printed_buf=buf)
+                img_lines = buf.lines(None)
+                if img_lines:
+                    page_lines.append(f"[{r['file']}]\n" + "\n".join(img_lines))
+            if page_lines:
+                sections.append(f"=== Page {p} ===\n" + "\n".join(page_lines))
+        return "\n\n".join(sections)
+
     def refresh(self):
         """Draw the pane again; a failure here is shown in the pane, never stops the screen."""
         self.draw_problem, self.printed = None, _Printed()
@@ -1182,11 +1205,20 @@ class Gallery:
             msg += f'<div class="errline">{_ic("circle-x")} {html.escape(self.draw_problem)}  → ใช้แบบตั้งต้น</div>'
         # Pass n=None so every print line from my_draw is shown at once on one page
         printed = self.printed.lines(None)
-        if printed:
-            raw_text = "\n".join(printed)
-            dl_btn = _download_link("my_draw_print.txt", raw_text, "ดาวน์โหลด print จาก my_draw")
-            msg += (f'<div class="ptitle"><span>print จาก my_draw ({len(printed)} บรรทัด)</span>{dl_btn}</div>'
-                    f'<div class="printed">{html.escape(raw_text)}</div>')
+        pages_1_to_15_text = self.collect_print_for_pages(1, 15)
+        if printed or pages_1_to_15_text:
+            dl_1_to_15 = _download_link(
+                "my_draw_print_pages_1_to_15.txt",
+                pages_1_to_15_text or "\n".join(printed),
+                "ดาวน์โหลด print หน้า 1–15 (.txt)",
+                "text/plain;charset=utf-8",
+            )
+            if printed:
+                raw_text = "\n".join(printed)
+                msg += (f'<div class="ptitle"><span>print จาก my_draw ({len(printed)} บรรทัด)</span>{dl_1_to_15}</div>'
+                        f'<div class="printed">{html.escape(raw_text)}</div>')
+            else:
+                msg += f'<div class="ptitle"><span>print จาก my_draw (หน้า 1–15)</span>{dl_1_to_15}</div>'
         self.msg.value = msg
 
     def _refresh(self):
