@@ -33,12 +33,25 @@ AUTOSAVE = "siitec_autosave.json"
 PER_PAGE = 12
 START_THRESHOLD = 0.03
 COLORS = {  # class -> RGB, readable on the pictures
-    "bottle_broken_large": (255, 99, 71), "bottle_broken_small": (255, 170, 60),
-    "bottle_contamination": (190, 120, 255), "metal_nut_bent": (255, 80, 160),
-    "metal_nut_color": (60, 200, 255), "metal_nut_flip": (255, 220, 50),
-    "metal_nut_scratch": (120, 255, 120), "hazelnut_crack": (255, 120, 60),
-    "hazelnut_cut": (0, 230, 200), "hazelnut_hole": (255, 255, 255), "hazelnut_print": (160, 160, 255),
+    "bottle_broken_large": (255, 99, 71),
+    "bottle_broken_small": (255, 170, 60),
+    "bottle_contamination": (190, 120, 255),
+    "metal_nut_bent": (255, 80, 160),
+    "metal_nut_color": (60, 200, 255),
+    "metal_nut_flip": (255, 220, 50),
+    "metal_nut_scratch": (120, 255, 120),
+    "hazelnut_crack": (255, 120, 60),
+    "hazelnut_cut": (0, 230, 200),
+    "hazelnut_hole": (255, 255, 255),
+    "hazelnut_print": (160, 160, 255),
 }
+# Additional summary/extra names shown in the F1 output grid beyond the 11 base classes
+EXTRA_F1_NAMES = [
+    "all_classes_mean",
+    "bottle_group_avg",
+    "metal_nut_group_avg",
+    "hazelnut_group_avg",
+]
 EDITOR_H = 420   # height of a file in the editor, px (the whole screen fits a laptop without scrolling the page)
 SCRIPT_SECONDS = 15     # running script.py itself (imports, constants)
 FILTER_SECONDS = 120    # my_filter over every picture
@@ -66,11 +79,6 @@ ICONS = {  # Lucide line icons (lucide.dev, ISC licence, see below): the inside 
     "chevron-left": '<path d="m15 18-6-6 6-6"/>',
     "chevron-right": '<path d="m9 18 6-6-6-6"/>',
 }
-# Lucide ISC licence: Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of
-# Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022. Permission to use,
-# copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted,
-# provided that the above copyright notice and this permission notice appear in all copies.
-# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE.
 
 
 def _svg(name, size=14):
@@ -91,8 +99,13 @@ def _icon_css(cls, name):
             f"mask:url(\"data:image/svg+xml,{uri}\") center/contain no-repeat}}")
 
 
+def _download_link(filename, content, label, mime="text/plain;charset=utf-8"):
+    """Build an inline HTML anchor that downloads text/JSON content in the browser."""
+    encoded = urllib.parse.quote(content, safe="")
+    return (f'<a class="dl-btn" download="{html.escape(filename)}" '
+            f'href="data:{mime},{encoded}">{html.escape(label)}</a>')
 
-# Flat editor look: Dark Modern / Light Modern colours, no gradients, square corners
+
 STYLE = """<style>
 @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
 .siitec{--bg:#ffffff;--side:#f8f8f8;--bar:#f8f8f8;--tab:#f8f8f8;--line:#e5e5e5;--ink:#3b3b3b;--muted:#767676;
@@ -117,6 +130,9 @@ STYLE = """<style>
 .siitec button:hover{background:var(--hover)!important}
 .siitec button.primary{background:var(--accent)!important;color:var(--on-accent)!important;border-color:var(--accent)!important}
 .siitec button.primary:hover{filter:brightness(1.1)}
+.siitec a.dl-btn{display:inline-flex;align-items:center;height:22px;padding:0 8px;border:1px solid var(--fieldline);
+  border-radius:2px;background:var(--field);color:var(--ink);text-decoration:none;font-size:11.5px;margin-left:8px}
+.siitec a.dl-btn:hover{border-color:var(--accent);background:var(--hover)}
 /* title bar */
 .siitec .titlebar{background:var(--bar);border-bottom:1px solid var(--line);padding:6px 10px}
 .siitec .hdr{display:flex;align-items:center;gap:8px}
@@ -184,7 +200,7 @@ STYLE = """<style>
 .siitec .hh{color:var(--hl-head);font-weight:600} .siitec .hneg{color:var(--hl-neg);font-weight:700} .siitec .hnegt{color:var(--hl-neg)}
 /* output panel and status bar */
 .siitec .panel{border-top:1px solid var(--line);padding:4px 12px 8px}
-.siitec .ptitle{font-size:11px;letter-spacing:.6px;color:var(--muted);text-transform:uppercase;padding:2px 0 4px}
+.siitec .ptitle{display:flex;align-items:center;flex-wrap:wrap;font-size:11px;letter-spacing:.6px;color:var(--muted);text-transform:uppercase;padding:2px 0 4px}
 .siitec .f1grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:22px;font-family:'JetBrains Mono','Sarabun',monospace;font-size:12.5px}
 .siitec .f1grid div{display:flex;gap:8px;align-items:center;white-space:nowrap;line-height:20px}
 .siitec .f1grid .c{overflow:hidden;text-overflow:ellipsis;flex:1}
@@ -196,8 +212,9 @@ STYLE = """<style>
 .siitec .ok{color:var(--good)} .siitec .miss{color:var(--bad)} .siitec .fa{color:var(--warn)}
 .siitec .err{color:var(--bad)}
 .siitec .noteline{font-family:'JetBrains Mono','Sarabun',monospace;font-size:12.5px;color:var(--warn);white-space:pre-wrap}
-.siitec .printed{font-family:'JetBrains Mono','Sarabun',monospace;font-size:12.5px;white-space:pre-wrap;max-height:160px;overflow:auto;
-  border-left:2px solid var(--line);padding-left:8px;margin-bottom:6px}
+/* Show all lines from my_draw on one screen without clipping */
+.siitec .printed{font-family:'JetBrains Mono','Sarabun',monospace;font-size:12.5px;white-space:pre-wrap;
+  max-height:none;overflow:visible;border-left:2px solid var(--line);padding-left:8px;margin-bottom:6px}
 .siitec .titlebar > *,.siitec .viewbar > *{flex-shrink:0}
 .siitec .titlebar .hdr{white-space:nowrap}
 .siitec .viewbar .widget-html{white-space:nowrap}
@@ -244,13 +261,12 @@ HEADER = (f'<div class="hdr">{_logo("kmitl.png", "KMITL")}{_logo("siitec.png", "
           '<span class="t1">SIITec Hackathon 2569</span><span class="t2">· รอบคัดเลือก</span></div>')
 
 
-BUTTON_ICONS = {"run-btn": "play", "ic-save": "save", "ic-open": "folder-open", "ic-reset": "rotate-ccw",
-                "ic-prev": "chevron-left", "ic-next": "chevron-right",
-                "ic-grid": "layout-grid", "ic-one": "image"}
+BUTTON_ICONS = {
+    "run-btn": "play", "ic-save": "save", "ic-open": "folder-open", "ic-reset": "rotate-ccw",
+    "ic-prev": "chevron-left", "ic-next": "chevron-right", "ic-grid": "layout-grid", "ic-one": "image",
+}
 STYLE = STYLE.replace("</style>", "\n".join(_icon_css(c, n) for c, n in BUTTON_ICONS.items()) + "\n</style>")
 
-# While a run is going: Run is greyed out and its icon spins, the pictures and the output fade,
-# and a spinner sits in the middle of the pictures.
 _SPIN_URI = urllib.parse.quote(_svg("loader-circle", 36).replace("currentColor", "black"))
 BUSY_CSS = (
     _icon_css("run-btn.running", "loader-circle").replace("::before{", "::before{animation:siitec-spin 1s linear infinite;")
@@ -348,9 +364,6 @@ def my_filter(image, detections):
             continue                                     #    แปลว่าเป็นจุดเดิม ตัดทิ้ง
         final.append(d)
     return final[:MAX_BOXES]                             # 6) เก็บแค่ MAX_BOXES กรอบแรก
-
-    # ไอเดียต่อ: ภาพละแบบเดียว? · ดูสีในกรอบ image[int(y1):int(y2), int(x1):int(x2)]
-    #           · ตัดกรอบที่อยู่บนพื้นหลัง · เกณฑ์ต่างกันตามขนาดกรอบ
 
 
 def my_draw(image, found, answers):
@@ -455,23 +468,19 @@ def parse_prompts(text, classes):
     return prompts, errors
 
 
-# The editor's keys and line numbers: Tab types four spaces, Ctrl+Enter presses Run,
-# a picture clicked in the grid opens on its own.
 EDITOR_JS = r'''
 <script>
 (function(){
   if (window.__siitecEditor) return; window.__siitecEditor = 1;
-  // Colours come from a highlighted copy of the text drawn under a see-through textarea
-  // (no library, nothing to download): same font, same padding, same scroll.
   var PY = new RegExp([
-    /(#.*)/.source,                                                        // 1 comment
-    /("{3}[\s\S]*?(?:"{3}|$)|'{3}[\s\S]*?(?:'{3}|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)/.source,  // 2 string
-    /(\b(?:def|class|return|if|elif|else|for|while|in|not|and|or|is|import|from|as|continue|break|pass|try|except|finally|with|lambda|global|raise|yield|del|assert)\b)/.source, // 3
-    /(\b(?:True|False|None)\b)/.source,                                    // 4
-    /(\b\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\b)/.source,                         // 5 number
-    /(\b(?:print|len|range|int|float|str|list|dict|tuple|set|max|min|abs|sorted|round|sum|enumerate|zip|map|any|all|isinstance)\b)/.source, // 6
-    /(\b[A-Z][A-Z0-9_]+\b)/.source,                                        // 7 CONSTANT
-    /(\b[A-Za-z_]\w*(?=\())/.source                                        // 8 call / def name
+    /(#.*)/.source,
+    /("{3}[\s\S]*?(?:"{3}|$)|'{3}[\s\S]*?(?:'{3}|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)/.source,
+    /(\b(?:def|class|return|if|elif|else|for|while|in|not|and|or|is|import|from|as|continue|break|pass|try|except|finally|with|lambda|global|raise|yield|del|assert)\b)/.source,
+    /(\b(?:True|False|None)\b)/.source,
+    /(\b\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\b)/.source,
+    /(\b(?:print|len|range|int|float|str|list|dict|tuple|set|max|min|abs|sorted|round|sum|enumerate|zip|map|any|all|isinstance)\b)/.source,
+    /(\b[A-Z][A-Z0-9_]+\b)/.source,
+    /(\b[A-Za-z_]\w*(?=\())/.source
   ].join('|'), 'g');
   var CLS = [null, 'c', 's', 'k', 'k2', 'n', 'b', 'v', 'f'];
   function esc(x){ return x.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
@@ -507,7 +516,7 @@ EDITOR_JS = r'''
     var g = document.createElement('div'); g.className = 'gutter';
     var wrap = document.createElement('div'); wrap.className = 'edwrap';
     var pre = document.createElement('pre'); pre.className = 'hl'; pre.setAttribute('aria-hidden', 'true');
-    t.parentElement.style.alignItems = 'stretch';  // the widget row lines items up by baseline
+    t.parentElement.style.alignItems = 'stretch';
     t.parentElement.insertBefore(g, t);
     t.parentElement.insertBefore(wrap, t);
     wrap.appendChild(pre); wrap.appendChild(t);
@@ -523,10 +532,10 @@ EDITOR_JS = r'''
       pre.scrollTop = t.scrollTop; pre.scrollLeft = t.scrollLeft; g.scrollTop = t.scrollTop;
     }
     t.addEventListener('input', draw); t.addEventListener('scroll', draw); draw();
-    setInterval(draw, 300);                     // the text can also change from Python (Open, reset)
+    setInterval(draw, 300);
     t.addEventListener('keydown', function(e){
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); runFrom(t); return; }
-      if (e.key === 'Enter' && isPy && !e.shiftKey){          // keep the line's indent, one more after ':'
+      if (e.key === 'Enter' && isPy && !e.shiftKey){
         var s0 = t.selectionStart, v0 = t.value, ls = v0.lastIndexOf('\n', s0 - 1) + 1;
         var ind = v0.slice(ls, s0).match(/^[ \t]*/)[0];
         if (/:\s*$/.test(v0.slice(ls, s0))) ind += '    ';
@@ -554,7 +563,7 @@ EDITOR_JS = r'''
     inp.value = s.dataset.i + ':' + Date.now();
     inp.dispatchEvent(new Event('input', {bubbles: true}));
   });
-  setInterval(hook, 500);                      // new screens appear when a cell runs
+  setInterval(hook, 500);
   hook();
 })();
 </script>
@@ -578,15 +587,17 @@ def _err_text(e):
 class _Printed(io.StringIO):
     """What the team's code prints, kept for the output panel."""
 
-    def lines(self, n=30):
+    def lines(self, n=None):
+        # Return all lines when n is None so nothing is hidden from 1-page view
         out = self.getvalue().rstrip("\n").split("\n") if self.getvalue().strip() else []
-        return (["…"] if len(out) > n else []) + out[-n:]
+        if n is None or len(out) <= n:
+            return out
+        return ["…"] + out[-n:]
 
 
 @contextlib.contextmanager
 def _team_code(printed, seconds):
-    """Run the team's code: catch its prints, stop it after `seconds` (an endless loop must
-    not freeze the screen). The time limit needs the main thread and SIGALRM (Colab has both)."""
+    """Run the team's code: catch its prints, stop it after `seconds`."""
     timed = threading.current_thread() is threading.main_thread() and hasattr(signal, "SIGALRM")
     if timed:
         def stop(*_):
@@ -635,6 +646,47 @@ def _jpeg_b64(rgb, size=560):
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=84)
     return base64.b64encode(buf.getvalue()).decode()
+
+
+def _build_f1_entries(base_classes, per_map, overall_score):
+    """Build display entries for base classes plus extra summary/custom names."""
+    entries = []
+    for c in base_classes:
+        v = per_map.get(c, {"f1": 0.0, "tp": 0, "fp": 0, "fn": 0})
+        entries.append((c, COLORS.get(c, (160, 180, 220)), v))
+
+    def group_stats(prefix):
+        matched = [per_map[k] for k in base_classes if k.startswith(prefix) and k in per_map]
+        if not matched:
+            return {"f1": 0.0, "tp": 0, "fp": 0, "fn": 0}
+        return {
+            "f1": sum(m["f1"] for m in matched) / len(matched),
+            "tp": sum(m["tp"] for m in matched),
+            "fp": sum(m["fp"] for m in matched),
+            "fn": sum(m["fn"] for m in matched),
+        }
+
+    for name in EXTRA_F1_NAMES:
+        if name in per_map:
+            stats = per_map[name]
+        elif name == "all_classes_mean":
+            stats = {
+                "f1": overall_score or 0.0,
+                "tp": sum(per_map[k]["tp"] for k in base_classes if k in per_map),
+                "fp": sum(per_map[k]["fp"] for k in base_classes if k in per_map),
+                "fn": sum(per_map[k]["fn"] for k in base_classes if k in per_map),
+            }
+        elif name == "bottle_group_avg":
+            stats = group_stats("bottle_")
+        elif name == "metal_nut_group_avg":
+            stats = group_stats("metal_nut_")
+        elif name == "hazelnut_group_avg":
+            stats = group_stats("hazelnut_")
+        else:
+            stats = {"f1": 0.0, "tp": 0, "fp": 0, "fn": 0}
+        entries.append((name, COLORS.get(name, (140, 175, 225)), stats))
+
+    return entries
 
 
 class Dataset:
@@ -687,7 +739,7 @@ class App:
         self.has_test = so.test_available(folder)
         self.classes = self.train.classes
         saved = self._load_autosave()
-        self.first_run_done = bool(saved)     # the guide opens first only on a team's first start
+        self.first_run_done = bool(saved)
         prompts = saved.get("prompts") or {c: [self._default_prompt(c)] for c in self.classes}
         self.prompts_text = saved.get("prompts_text") or prompts_to_text(prompts, self.classes)
         self.prompts, self.prompt_errors = parse_prompts(self.prompts_text, self.classes)
@@ -695,6 +747,7 @@ class App:
         self.script = saved.get("script") or SCRIPT_TEMPLATE
         self.fns, self.script_error, self.filter_error = {}, None, None
         self.best = None
+        self.last_draw_print = ""
 
     # ------------------------------------------------------------ state
     @staticmethod
@@ -742,7 +795,6 @@ class App:
     def _run(self, ds):
         self._read_inputs()
         ds.candidates = self.finder.find(ds.cache, ds.records, self.prompts)
-        # without a (working) my_filter every class keeps boxes scoring START_THRESHOLD or more
         found = so.apply_thresholds(ds.candidates, {c: START_THRESHOLD for c in self.classes})
         self.filter_error = None
         fn = self.fns.get("my_filter")
@@ -766,7 +818,7 @@ class App:
             (w.add_class if on else w.remove_class)("busy")
 
     def _press(self):
-        if self.run_button.disabled:      # a second press while running (Ctrl+Enter) does nothing
+        if self.run_button.disabled:
             return
         t = time.time()
         self._busy(True)
@@ -798,11 +850,30 @@ class App:
             problems.append(f"script.py  {self.script_error}  → ใช้เกณฑ์ {START_THRESHOLD} แทน")
         elif self.filter_error:
             problems.append(f"my_filter  {self.filter_error}  → ใช้เกณฑ์ {START_THRESHOLD} แทน")
+
+        entries = _build_f1_entries(self.classes, self.train.per, s)
         rows = []
-        for c in self.classes:
-            v = self.train.per[c]
-            rows.append(f'<div><span class="dot" style="background:rgb{COLORS[c]}"></span><span class="c">{c}</span>'
-                        f'<b>{v["f1"]:.2f}</b><span class="muted">{_ic("check")}{v["tp"]} {_ic("x")}{v["fp"]} {_ic("circle-help")}{v["fn"]}</span></div>')
+        f1_export_rows = []
+        for name, rgb, v in entries:
+            rows.append(
+                f'<div><span class="dot" style="background:rgb{rgb}"></span><span class="c">{html.escape(name)}</span>'
+                f'<b>{v["f1"]:.2f}</b><span class="muted">{_ic("check")}{v["tp"]} {_ic("x")}{v["fp"]} {_ic("circle-help")}{v["fn"]}</span></div>'
+            )
+            f1_export_rows.append({
+                "name": name,
+                "f1": round(float(v["f1"]), 4),
+                "tp": int(v["tp"]),
+                "fp": int(v["fp"]),
+                "fn": int(v["fn"]),
+            })
+
+        f1_payload = json.dumps({
+            "overall_score": round(float(s), 4),
+            "best_score": round(float(self.best), 4),
+            "metrics": f1_export_rows,
+        }, ensure_ascii=False, indent=2)
+        f1_dl = _download_link("f1_output.json", f1_payload, "ดาวน์โหลด F1", "application/json;charset=utf-8")
+
         notes = []
         if not self.script_error and "my_filter" not in self.fns:
             notes.append(f"script.py ไม่มี def my_filter — ใช้เกณฑ์ {START_THRESHOLD} ทุกแบบ")
@@ -815,8 +886,11 @@ class App:
         if printed:
             err += ('<div class="ptitle" style="padding-top:6px">print</div><div class="printed">'
                     + html.escape("\n".join(printed)) + "</div>")
-        self.output.value = (f'<div class="ptitle">Output · F1 ของแต่ละแบบ (ชุดฝึก) · {_ic("check")} ถูก {_ic("x")} ทักผิด {_ic("circle-help")} พลาด</div>'
-                             f'{err}<div class="f1grid">{"".join(rows)}</div>')
+        self.output.value = (
+            f'<div class="ptitle"><span>Output · F1 ของแต่ละแบบ (ชุดฝึก · {len(entries)} รายการ) · '
+            f'{_ic("check")} ถูก {_ic("x")} ทักผิด {_ic("circle-help")} พลาด</span>{f1_dl}</div>'
+            f'{err}<div class="f1grid">{"".join(rows)}</div>'
+        )
 
         flt = "my_filter " + _ic("check") if self.fns.get("my_filter") and not self.filter_error else f"เกณฑ์ {START_THRESHOLD}"
         test = f" · ชุดทดสอบ {self.test.score:.3f}" if self.test is not None else ""
@@ -861,7 +935,6 @@ class App:
         reset.add_class("ic-reset")
         reset.tooltip = "ใส่ script.py ตั้งต้นกลับ"
 
-        # asks first: a card over the editor, since the team's own script.py is lost
         yes, no = _button("ใส่โค้ดตั้งต้น", primary=True), _button("ยกเลิก")
         ask = W.VBox([_html('<div class="ask-t">ใส่ script.py ตั้งต้นกลับ?</div>'
                             '<div class="ask-d">โค้ดที่แก้ไว้ใน script.py จะหายไป (prompts.txt ไม่เปลี่ยน)<br>'
@@ -908,7 +981,7 @@ class App:
         self.out_panel = out
         self.statusbar = _html('<div class="statusbar">พร้อม</div>')
 
-        self.setup_view.layout.display = "none"     # the ready list has done its job
+        self.setup_view.layout.display = "none"
         display(_root([title, main, out, self.statusbar, self.gallery.jump]))
         display(HTML(EDITOR_JS))
         self._press()
@@ -953,7 +1026,7 @@ class App:
             exp = so.make_export(team, self.prompts, self.script, round(self.train.score or 0, 4))
             exp["prompts_text"] = self.prompts_text
             safe = "".join(ch if ch.isalnum() or unicodedata.category(ch).startswith("M") else "_"
-                           for ch in team)[:40] or "team"   # Thai vowel marks are category M
+                           for ch in team)[:40] or "team"
             path = Path(f"siitec_round1_{safe}.json")
             path.write_text(json.dumps(exp, ensure_ascii=False, indent=1))
             self._autosave()
@@ -970,7 +1043,7 @@ class App:
             if not item:
                 return
             try:
-                load.value = ()     # so picking the same file again is seen as a change
+                load.value = ()
             except Exception:
                 pass
             try:
@@ -1024,7 +1097,6 @@ class Gallery:
         self.pick.observe(lambda _: self._go(0), "value")
         self.prev.on_click(lambda _: self._go(-1, step=True))
         self.next.on_click(lambda _: self._go(1, step=True))
-        # what the two box colours of the starting drawing mean (my_draw's template draws the same)
         self.legend = _html('<div class="legend"><span><i class="sw ans"></i>เฉลย</span><span><i class="sw got"></i>AI หาเจอ</span></div>')
         pager = W.HBox([self.prev, self.where, self.next], layout=W.Layout(grid_gap="6px", align_items="center"))
         self.bar = W.HBox([seg, self.set_pick, self.pick, self.legend, W.HBox(layout=W.Layout(flex="1")), pager],
@@ -1033,7 +1105,7 @@ class Gallery:
         self.foot = _html()
         self.box = W.VBox([self.msg, self.gal, self.foot], layout=W.Layout(flex="1 1 0", min_height="0", grid_gap="6px"))
         self.box.add_class("view")
-        self.jump = W.Text()          # a clicked grid picture arrives here as "<record index>:<time>"
+        self.jump = W.Text()
         self.jump.add_class("jump")
         self.jump.observe(self._jumped, "value")
         self._set_mode("grid", refresh=False)
@@ -1108,10 +1180,13 @@ class Gallery:
         msg = ""
         if self.draw_problem:
             msg += f'<div class="errline">{_ic("circle-x")} {html.escape(self.draw_problem)}  → ใช้แบบตั้งต้น</div>'
-        printed = self.printed.lines(10)
+        # Pass n=None so every print line from my_draw is shown at once on one page
+        printed = self.printed.lines(None)
         if printed:
-            msg += ('<div class="ptitle">print จาก my_draw</div><div class="printed">'
-                    + html.escape("\n".join(printed)) + "</div>")
+            raw_text = "\n".join(printed)
+            dl_btn = _download_link("my_draw_print.txt", raw_text, "ดาวน์โหลด print จาก my_draw")
+            msg += (f'<div class="ptitle"><span>print จาก my_draw ({len(printed)} บรรทัด)</span>{dl_btn}</div>'
+                    f'<div class="printed">{html.escape(raw_text)}</div>')
         self.msg.value = msg
 
     def _refresh(self):
@@ -1149,7 +1224,7 @@ class Gallery:
         out = self._drawn(ds, i, img)
 
         kept = {(d["label"], tuple(d["box"])): h for d, h in zip(ds.found[i], f_hit)}
-        rows = []  # (label, score, box, kept?, hit?)
+        rows = []
         for d in ds.found[i]:
             rows.append((d["label"], d.get("score", 0.0), d["box"], True, kept[(d["label"], tuple(d["box"]))]))
         dropped = [d for d in ds.candidates[i] if (d["label"], tuple(d["box"])) not in kept]
