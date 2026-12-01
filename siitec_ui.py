@@ -30,7 +30,7 @@ from PIL import Image
 import siitec_owl as so
 
 AUTOSAVE = "siitec_autosave.json"
-PER_PAGE = 12
+PER_PAGE = 178   # Show all 178 pictures on 1 single page
 START_THRESHOLD = 0.03
 COLORS = {  # class -> RGB, readable on the pictures
     "bottle_broken_large": (255, 99, 71),
@@ -55,7 +55,7 @@ EXTRA_F1_NAMES = [
 EDITOR_H = 420   # height of a file in the editor, px (the whole screen fits a laptop without scrolling the page)
 SCRIPT_SECONDS = 15     # running script.py itself (imports, constants)
 FILTER_SECONDS = 120    # my_filter over every picture
-DRAW_SECONDS = 20       # my_draw over one page of pictures
+DRAW_SECONDS = 60       # increased timeout because 178 images are drawn on 1 page
 MAX_PROMPT_TOKENS = 16  # OWLv2 reads no more of a prompt
 
 ICONS = {  # Lucide line icons (lucide.dev, ISC licence, see below): the inside of each 24x24 SVG
@@ -222,12 +222,12 @@ STYLE = """<style>
 .siitec .dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
 .siitec .ckey{font-family:'JetBrains Mono','Sarabun',monospace;font-size:12px}
 .siitec code{font-family:'JetBrains Mono','Sarabun',monospace;font-size:12.5px}
-/* pictures */
-.siitec .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+/* pictures: compact grid so 178 images fit cleanly on 1 scrollable page */
+.siitec .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:5px}
 .siitec .shot{border:1px solid var(--line);background:var(--bg);cursor:pointer}
 .siitec .shot:hover{outline:1px solid var(--accent)}
 .siitec .shot img{width:100%;display:block;aspect-ratio:1/1;object-fit:cover;background:#000}
-.siitec .shot .cap{display:flex;gap:6px;align-items:center;padding:2px 6px;font-size:11.5px;font-family:'JetBrains Mono','Sarabun',monospace}
+.siitec .shot .cap{display:flex;gap:4px;align-items:center;padding:2px 5px;font-size:11px;font-family:'JetBrains Mono','Sarabun',monospace}
 .siitec .shot .fn{color:var(--muted);margin-right:auto}
 .siitec .one img{width:100%;display:block;margin-bottom:8px}
 .siitec table.dbg{border-collapse:collapse;width:100%;font-size:12.5px;margin-bottom:6px}
@@ -588,7 +588,6 @@ class _Printed(io.StringIO):
     """What the team's code prints, kept for the output panel."""
 
     def lines(self, n=None):
-        # Return all lines when n is None so nothing is hidden from 1-page view
         out = self.getvalue().rstrip("\n").split("\n") if self.getvalue().strip() else []
         if n is None or len(out) <= n:
             return out
@@ -1170,29 +1169,6 @@ class Gallery:
             out = default_draw(img, ds.found[i], ds.records[i]["boxes"])
         return out
 
-    def collect_print_for_pages(self, start_page=1, end_page=15):
-        """Run my_draw across pages start_page..end_page (1-indexed) and return combined text."""
-        ds = self.get_ds()
-        if ds is None or ds.marks is None or not self.get_draw():
-            return ""
-        pick = self._picked(ds)
-        total_pages = max(1, -(-len(pick) // PER_PAGE))
-        last_page = min(end_page, total_pages)
-        sections = []
-        for p in range(start_page, last_page + 1):
-            page_indices = pick[(p - 1) * PER_PAGE:p * PER_PAGE]
-            page_lines = []
-            for idx in page_indices:
-                r = ds.records[idx]
-                buf = _Printed()
-                self._drawn(ds, idx, so.read_rgb(Path(ds.dir) / r["file"]), printed_buf=buf)
-                img_lines = buf.lines(None)
-                if img_lines:
-                    page_lines.append(f"[{r['file']}]\n" + "\n".join(img_lines))
-            if page_lines:
-                sections.append(f"=== Page {p} ===\n" + "\n".join(page_lines))
-        return "\n\n".join(sections)
-
     def refresh(self):
         """Draw the pane again; a failure here is shown in the pane, never stops the screen."""
         self.draw_problem, self.printed = None, _Printed()
@@ -1203,22 +1179,17 @@ class Gallery:
         msg = ""
         if self.draw_problem:
             msg += f'<div class="errline">{_ic("circle-x")} {html.escape(self.draw_problem)}  → ใช้แบบตั้งต้น</div>'
-        # Pass n=None so every print line from my_draw is shown at once on one page
         printed = self.printed.lines(None)
-        pages_1_to_15_text = self.collect_print_for_pages(1, 15)
-        if printed or pages_1_to_15_text:
-            dl_1_to_15 = _download_link(
-                "my_draw_print_pages_1_to_15.txt",
-                pages_1_to_15_text or "\n".join(printed),
-                "ดาวน์โหลด print หน้า 1–15 (.txt)",
+        if printed:
+            raw_text = "\n".join(printed)
+            dl_txt = _download_link(
+                "my_draw_print_all_178.txt",
+                raw_text,
+                "ดาวน์โหลด print จาก my_draw (.txt)",
                 "text/plain;charset=utf-8",
             )
-            if printed:
-                raw_text = "\n".join(printed)
-                msg += (f'<div class="ptitle"><span>print จาก my_draw ({len(printed)} บรรทัด)</span>{dl_1_to_15}</div>'
-                        f'<div class="printed">{html.escape(raw_text)}</div>')
-            else:
-                msg += f'<div class="ptitle"><span>print จาก my_draw (หน้า 1–15)</span>{dl_1_to_15}</div>'
+            msg += (f'<div class="ptitle"><span>print จาก my_draw ({len(printed)} บรรทัด)</span>{dl_txt}</div>'
+                    f'<div class="printed">{html.escape(raw_text)}</div>')
         self.msg.value = msg
 
     def _refresh(self):
@@ -1230,7 +1201,7 @@ class Gallery:
             return self._show_one(ds, pick)
         pages = max(1, -(-len(pick) // PER_PAGE))
         self.page = min(max(self.page, 0), pages - 1)
-        self.where.value = f'<span class="k">{self.page + 1}/{pages}</span>'
+        self.where.value = f'<span class="k">{self.page + 1}/{pages} ({len(pick)} ภาพ)</span>'
         shots = []
         for i in pick[self.page * PER_PAGE:(self.page + 1) * PER_PAGE]:
             r, (f_hit, a_hit) = ds.records[i], ds.marks[i]
@@ -1238,7 +1209,7 @@ class Gallery:
             ok, miss, fa = f_hit.count(True), a_hit.count(False), f_hit.count(False)
             marks = (f'<span class="ok">{_ic("check")}{ok}</span>' if ok else "") + (f'<span class="miss">{_ic("circle-help")}{miss}</span>' if miss else "") + \
                     (f'<span class="fa">{_ic("x")}{fa}</span>' if fa else "")
-            shots.append(f'<div class="shot" data-i="{i}"><img src="data:image/jpeg;base64,{_jpeg_b64(out, 360)}">'
+            shots.append(f'<div class="shot" data-i="{i}"><img src="data:image/jpeg;base64,{_jpeg_b64(out, 240)}">'
                          f'<div class="cap"><span class="fn">{r["file"][:-4]}</span>{marks or "<span class=ok>ปกติ</span>"}</div></div>')
         self.gal.value = f'<div class="gal">{"".join(shots)}</div>' if shots else '<span class="k">ไม่มีภาพ</span>'
         self.foot.value = '<div class="k">วาดด้วย <code>my_draw</code> · คลิกภาพเพื่อดูทุกกรอบของภาพนั้น</div>'
